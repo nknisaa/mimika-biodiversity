@@ -24,7 +24,6 @@
     .hero p{max-width:650px;color:#e2eee6;margin:0;font-size:16px}
     .hero-meta{margin-top:22px;font-size:12px;color:#c7dfcf}
     main{max-width:1120px;margin:0 auto;padding:26px 22px 60px}
-    .toolbar{display:grid;grid-template-columns:1fr auto;gap:12px;margin:0 0 18px}
     input,select,button{font:inherit}
     input,select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
     button{border:0;border-radius:10px;background:var(--green);color:white;padding:12px 17px;font-weight:650;cursor:pointer}
@@ -65,7 +64,7 @@
     .setup summary{cursor:pointer;font-weight:700;color:var(--green)}
     .setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
     footer{border-top:1px solid var(--line);padding:22px;color:var(--muted);font-size:12px;text-align:center}
-    @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar{grid-template-columns:1fr}.stats{gap:8px}.stat{padding:12px}.stat strong{font-size:23px}}
+    @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{gap:8px}.stat{padding:12px}.stat strong{font-size:23px}}
     @media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:9px}.species-card img{height:130px}.species-info{padding:10px}.species-info h3{font-size:14px}.filters{grid-template-columns:1fr}.setup-grid{grid-template-columns:1fr}.detail-inner{padding:16px}}
   </style>
 </head>
@@ -79,7 +78,7 @@
   </div>
 </header>
 <main>
-    <div class="stats">
+  <div class="stats">
     <div class="stat"><strong id="speciesTotal">—</strong><span>Species recorded</span></div>
     <div class="stat"><strong id="observationTotal">—</strong><span>Observations retrieved</span></div>
     <div class="stat"><strong id="groupTotal">—</strong><span>Taxonomic groups</span></div>
@@ -174,7 +173,7 @@
   }
   async function load(){
     if(!username || !placeId){ say("Open “Website setup / account settings” below to enter your iNaturalist username and select the Mimika place.",true); return; }
-    $("refresh").disabled=true; say("Retrieving your Mimika observations from iNaturalist…");
+    say("Retrieving your Mimika observations from iNaturalist…");
     try{
       const p=params();
       const [s,o]=await Promise.all([
@@ -191,7 +190,7 @@
       render();
       say(`Loaded ${species.length} species and ${observations.length} recent photo observations for @${username} in ${placeName}.`);
     }catch(e){say(`Could not load data: ${e.message}. Check your username, place selection, internet connection, or iNaturalist API availability.`,true);}
-    finally{$("refresh").disabled=false;}
+
   }
   async function openSpecies(id){
     const item=species.find(x=>String(x.taxon?.id)===String(id)); if(!item)return;
@@ -214,8 +213,8 @@
   }
   $("closeDetail").addEventListener("click",()=>$("detail").classList.add("hidden"));
   $("detail").addEventListener("click",e=>{if(e.target===$("detail"))$("detail").classList.add("hidden");});
-  $("search").addEventListener("input",render); $("speciesSearch").addEventListener("input",render);
-  $("groupFilter").addEventListener("change",render); $("refresh").addEventListener("click",load);
+  $("speciesSearch").addEventListener("input",render);
+  $("groupFilter").addEventListener("change",render);
   $("usernameInput").value=username;
   $("findPlaces").addEventListener("click",async()=>{
     const b=$("findPlaces");b.disabled=true;
