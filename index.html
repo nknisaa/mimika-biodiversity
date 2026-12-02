@@ -79,11 +79,7 @@
   </div>
 </header>
 <main>
-  <div class="toolbar">
-    <input id="search" type="search" placeholder="Search scientific name or common name…" aria-label="Search species">
-    <button id="refresh">Refresh data</button>
-  </div>
-  <div class="stats">
+    <div class="stats">
     <div class="stat"><strong id="speciesTotal">—</strong><span>Species recorded</span></div>
     <div class="stat"><strong id="observationTotal">—</strong><span>Observations retrieved</span></div>
     <div class="stat"><strong id="groupTotal">—</strong><span>Taxonomic groups</span></div>
@@ -156,7 +152,7 @@
   function groupName(t){ return t?.iconic_taxon_name || t?.rank || "Other"; }
   function imageFor(t){ return t?.default_photo?.medium_url || t?.default_photo?.square_url || ""; }
   function render(){
-    const q = ($("search").value + " " + $("speciesSearch").value).trim().toLowerCase();
+    const q = $("speciesSearch").value.trim().toLowerCase();
     const group = $("groupFilter").value;
     const list = species.filter(x => {
       const t=x.taxon||{};
