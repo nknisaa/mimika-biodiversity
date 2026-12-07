@@ -148,12 +148,24 @@
   async function loadTaxonAncestors(){
     const ids=[...new Set(species.map(x=>x.taxon?.id).filter(Boolean).map(String))];
     const taxonDetails=new Map();
-    // Fetch full taxonomic ancestry in batches so class and family filters
-    // can use the actual iNaturalist taxonomy, not the abbreviated counts data.
-    for(let i=0;i<ids.length;i+=100){
-      const batch=ids.slice(i,i+100);
-      const data=await api("/taxa",{taxon_id:batch.join(","),per_page:200});
-      (data.results||[]).forEach(t=>taxonDetails.set(String(t.id),t));
+    // iNaturalist includes the full ancestors array on the individual
+    // /taxa/{id} endpoint. The /taxa?taxon_id=... search endpoint does not
+    // reliably return that ancestry for a batch of species IDs.
+    // Limit concurrency to avoid sending too many requests at once.
+    const concurrency=8;
+    for(let i=0;i<ids.length;i+=concurrency){
+      const batch=ids.slice(i,i+concurrency);
+      const results=await Promise.all(batch.map(async id=>{
+        try{
+          const data=await api(`/taxa/${encodeURIComponent(id)}`);
+          const taxon=data?.results?.[0] || data;
+          return taxon?.id ? taxon : null;
+        }catch(error){
+          console.warn(`Could not retrieve taxonomy for taxon ${id}:`,error);
+          return null;
+        }
+      }));
+      results.filter(Boolean).forEach(t=>taxonDetails.set(String(t.id),t));
     }
     species=species.map(item=>{
       const detail=taxonDetails.get(String(item.taxon?.id));
