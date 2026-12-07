@@ -36,7 +36,7 @@
     .section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 12px}
     h2{font: bold 25px/1.2 Georgia,serif;margin:0}
     .small{font-size:12px;color:var(--muted)}
-    .filters{display:grid;grid-template-columns:1fr 220px;gap:10px;margin-bottom:14px}
+    .filters{display:grid;grid-template-columns:minmax(220px,1fr) minmax(150px,200px) minmax(170px,220px);gap:10px;margin-bottom:14px}
     .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
     .species-card{overflow:hidden;cursor:pointer;transition:transform .15s,box-shadow .15s}
     .species-card:hover{transform:translateY(-2px);box-shadow:0 16px 38px rgba(30,58,44,.13)}
@@ -90,7 +90,8 @@
   </div>
   <div class="filters">
     <input id="speciesSearch" type="search" placeholder="Filter this species list…" aria-label="Filter species">
-    <select id="groupFilter" aria-label="Filter by taxonomic group"><option value="">All groups</option></select>
+    <select id="classFilter" aria-label="Filter by class"><option value="">All classes</option></select>
+    <select id="familyFilter" aria-label="Filter by family"><option value="">All families</option></select>
   </div>
   <div id="speciesGrid" class="grid"></div>
   <div id="empty" class="empty hidden">No matching species. Try another search or taxonomic group.</div>
@@ -136,14 +137,33 @@
   function say(message, error=false){ $("message").textContent=message; $("message").className="status"+(error?" error":""); }
   function params(){ return {user_login:usernames.join(","), place_id:placeId, per_page:500}; }
   function groupName(t){ return t?.iconic_taxon_name || t?.rank || "Other"; }
+  function ancestorAtRank(t, rank){
+    if(t?.rank?.toLowerCase()===rank) return t;
+    return (t?.ancestors||[]).find(a=>a?.rank?.toLowerCase()===rank) || null;
+  }
+  function className(t){ return ancestorAtRank(t,"class")?.name || "Unclassified"; }
+  function familyName(t){ return ancestorAtRank(t,"family")?.name || "Unclassified"; }
   function imageFor(t){ return t?.default_photo?.medium_url || t?.default_photo?.square_url || ""; }
+  function updateFamilyOptions(){
+    const selectedClass=$("classFilter").value;
+    const currentFamily=$("familyFilter").value;
+    const families=[...new Set(species
+      .filter(x=>!selectedClass || className(x.taxon)===selectedClass)
+      .map(x=>familyName(x.taxon)))].sort((a,b)=>a.localeCompare(b));
+    $("familyFilter").innerHTML='<option value="">All families</option>'+
+      families.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join("");
+    if(families.includes(currentFamily)) $("familyFilter").value=currentFamily;
+  }
   function render(){
     const q = $("speciesSearch").value.trim().toLowerCase();
-    const group = $("groupFilter").value;
+    const selectedClass = $("classFilter").value;
+    const selectedFamily = $("familyFilter").value;
     const list = species.filter(x => {
       const t=x.taxon||{};
       const hay=[t.name,t.preferred_common_name,t.wikipedia_title,t.ancestors?.map(a=>a.name).join(" ")].join(" ").toLowerCase();
-      return (!q || hay.includes(q)) && (!group || groupName(t)===group);
+      return (!q || hay.includes(q)) &&
+        (!selectedClass || className(t)===selectedClass) &&
+        (!selectedFamily || familyName(t)===selectedFamily);
     });
     const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
     currentPage = Math.min(currentPage, pageCount);
@@ -180,7 +200,9 @@
       $("observationTotal").textContent=o.total_results ?? observations.length;
       const groups=[...new Set(species.map(x=>groupName(x.taxon)))].sort();
       $("groupTotal").textContent=groups.length;
-      $("groupFilter").innerHTML='<option value="">All groups</option>'+groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join("");
+      const classes=[...new Set(species.map(x=>className(x.taxon)))].sort((a,b)=>a.localeCompare(b));
+      $("classFilter").innerHTML='<option value="">All classes</option>'+classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      updateFamilyOptions();
       currentPage=1;
       render();
       say(`Loaded ${species.length} species and ${observations.length} recent photo observations for ${usernames.map(u=>'@'+u).join(', ')} in ${placeName}.`);
@@ -208,7 +230,13 @@
   $("closeDetail").addEventListener("click",()=>$("detail").classList.add("hidden"));
   $("detail").addEventListener("click",e=>{if(e.target===$("detail"))$("detail").classList.add("hidden");});
   $("speciesSearch").addEventListener("input",()=>{currentPage=1;render();});
-  $("groupFilter").addEventListener("change",()=>{currentPage=1;render();});
+  $("classFilter").addEventListener("change",()=>{
+    $("familyFilter").value="";
+    updateFamilyOptions();
+    currentPage=1;
+    render();
+  });
+  $("familyFilter").addEventListener("change",()=>{currentPage=1;render();});
   $("previousPage").addEventListener("click",()=>{if(currentPage>1){currentPage--;render();}});
   $("nextPage").addEventListener("click",()=>{currentPage++;render();});
   load();
