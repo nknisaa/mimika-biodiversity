@@ -148,29 +148,54 @@
   async function loadTaxonAncestors(){
     const ids=[...new Set(species.map(x=>x.taxon?.id).filter(Boolean).map(String))];
     const taxonDetails=new Map();
-    // iNaturalist includes the full ancestors array on the individual
-    // /taxa/{id} endpoint. The /taxa?taxon_id=... search endpoint does not
-    // reliably return that ancestry for a batch of species IDs.
-    // Limit concurrency to avoid sending too many requests at once.
-    const concurrency=8;
-    for(let i=0;i<ids.length;i+=concurrency){
-      const batch=ids.slice(i,i+concurrency);
-      const results=await Promise.all(batch.map(async id=>{
+    // Ask iNaturalist explicitly for ancestry. A normal batch /taxa search
+    // response does not include the ancestors array needed by the Family filter.
+    // Keep requests gentle and retry temporary rate-limit/server errors.
+    const concurrency=3;
+    let nextIndex=0;
+    let completed=0;
+    async function getTaxon(id){
+      for(let attempt=0;attempt<4;attempt++){
         try{
-          const data=await api(`/taxa/${encodeURIComponent(id)}`);
-          const taxon=data?.results?.[0] || data;
-          return taxon?.id ? taxon : null;
+          const data=await api(`/taxa/${encodeURIComponent(id)}`,{options:"ancestry"});
+          const taxon=data?.results?.[0] || data?.taxon || data;
+          if(taxon?.id){
+            // Some API responses expose ancestry as an array; retain it intact.
+            if(Array.isArray(taxon.ancestors)) return taxon;
+            if(Array.isArray(taxon.taxon?.ancestors)) return {...taxon,...taxon.taxon};
+          }
+          throw new Error("iNaturalist response did not include taxon ancestry");
         }catch(error){
-          console.warn(`Could not retrieve taxonomy for taxon ${id}:`,error);
-          return null;
+          const retryable=/returned 429|returned 5\d\d|Failed to fetch/i.test(String(error));
+          if(attempt===3 || !retryable){
+            console.warn(`Could not retrieve ancestry for taxon ${id}:`,error);
+            return null;
+          }
+          await new Promise(resolve=>setTimeout(resolve,800*(attempt+1)));
         }
-      }));
-      results.filter(Boolean).forEach(t=>taxonDetails.set(String(t.id),t));
+      }
+      return null;
     }
+    async function worker(){
+      while(nextIndex<ids.length){
+        const id=ids[nextIndex++];
+        const taxon=await getTaxon(id);
+        if(taxon) taxonDetails.set(String(taxon.id),taxon);
+        completed++;
+        if(completed%25===0 || completed===ids.length){
+          say(`Loading taxonomic family information… ${completed} of ${ids.length}`);
+        }
+        // Small spacing between requests reduces the chance of API throttling.
+        await new Promise(resolve=>setTimeout(resolve,180));
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(concurrency,ids.length)},()=>worker()));
     species=species.map(item=>{
       const detail=taxonDetails.get(String(item.taxon?.id));
       return detail ? {...item,taxon:{...item.taxon,...detail}} : item;
     });
+    const withFamilies=species.filter(item=>ancestorAtRank(item.taxon,"family")).length;
+    console.info(`Loaded family ancestry for ${withFamilies} of ${species.length} species.`);
   }
   function imageFor(t){ return t?.default_photo?.medium_url || t?.default_photo?.square_url || ""; }
   function updateFamilyOptions(){
