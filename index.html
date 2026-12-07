@@ -90,7 +90,7 @@
   </div>
   <div class="filters">
     <input id="speciesSearch" type="search" placeholder="Filter this species list…" aria-label="Filter species">
-    <select id="classFilter" aria-label="Filter by class"><option value="">All classes</option></select>
+    <select id="classFilter" aria-label="Filter by taxonomic group"><option value="">All taxonomic groups</option></select>
     <select id="familyFilter" aria-label="Filter by family"><option value="">All families</option></select>
   </div>
   <div id="speciesGrid" class="grid"></div>
@@ -141,8 +141,25 @@
     if(t?.rank?.toLowerCase()===rank) return t;
     return (t?.ancestors||[]).find(a=>a?.rank?.toLowerCase()===rank) || null;
   }
-  function className(t){ return ancestorAtRank(t,"class")?.name || "Unclassified"; }
+  // The Class filter intentionally uses the same broad iNaturalist iconic taxon categories
+  // that the previous Taxonomic group filter displayed (e.g. Aves, Insecta, Mammalia).
+  function className(t){ return groupName(t); }
   function familyName(t){ return ancestorAtRank(t,"family")?.name || "Unclassified"; }
+  async function loadTaxonAncestors(){
+    const ids=[...new Set(species.map(x=>x.taxon?.id).filter(Boolean).map(String))];
+    const taxonDetails=new Map();
+    // Fetch full taxonomic ancestry in batches so class and family filters
+    // can use the actual iNaturalist taxonomy, not the abbreviated counts data.
+    for(let i=0;i<ids.length;i+=100){
+      const batch=ids.slice(i,i+100);
+      const data=await api("/taxa",{taxon_id:batch.join(","),per_page:200});
+      (data.results||[]).forEach(t=>taxonDetails.set(String(t.id),t));
+    }
+    species=species.map(item=>{
+      const detail=taxonDetails.get(String(item.taxon?.id));
+      return detail ? {...item,taxon:{...item.taxon,...detail}} : item;
+    });
+  }
   function imageFor(t){ return t?.default_photo?.medium_url || t?.default_photo?.square_url || ""; }
   function updateFamilyOptions(){
     const selectedClass=$("classFilter").value;
@@ -195,13 +212,15 @@
         api("/observations",{...p,photos:"true",per_page:200,order:"desc",order_by:"observed_on"})
       ]);
       species=s.results||[]; observations=o.results||[];
+      try{ await loadTaxonAncestors(); }
+      catch(taxonomyError){ console.warn("Could not load complete taxonomic ancestry:",taxonomyError); }
       species.sort(()=>Math.random()-0.5);
       $("speciesTotal").textContent=s.total_results ?? species.length;
       $("observationTotal").textContent=o.total_results ?? observations.length;
       const groups=[...new Set(species.map(x=>groupName(x.taxon)))].sort();
       $("groupTotal").textContent=groups.length;
       const classes=[...new Set(species.map(x=>className(x.taxon)))].sort((a,b)=>a.localeCompare(b));
-      $("classFilter").innerHTML='<option value="">All classes</option>'+classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      $("classFilter").innerHTML='<option value="">All taxonomic groups</option>'+classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
       updateFamilyOptions();
       currentPage=1;
       render();
